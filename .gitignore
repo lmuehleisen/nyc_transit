@@ -1,0 +1,13 @@
+node_modules
+.pnpm-store
+.DS_Store
+
+.env
+.env.*
+!.env.example
+
+.svelte-kit
+.wrangler
+.dev.vars*
+build
+dist

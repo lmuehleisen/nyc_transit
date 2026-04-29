@@ -2,10 +2,21 @@
   "name": "@nyc-transit/shared",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
   "scripts": {
     "dev": "echo shared dev",
-    "build": "echo shared build",
+    "build": "tsc --noEmit",
     "test": "echo shared test"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
   }
 }
