@@ -1,0 +1,11 @@
+{
+  "name": "@nyc-transit/shared",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "echo shared dev",
+    "build": "echo shared build",
+    "test": "echo shared test"
+  }
+}
