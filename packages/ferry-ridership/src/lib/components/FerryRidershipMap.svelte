@@ -28,8 +28,7 @@
       center: NYC_MAP_VIEW.center,
       zoom: NYC_MAP_VIEW.zoom,
       minZoom: NYC_MAP_VIEW.minZoom,
-      maxZoom: NYC_MAP_VIEW.maxZoom,
-      maxBounds: NYC_MAP_VIEW.maxBounds
+      maxZoom: NYC_MAP_VIEW.maxZoom
     });
 
     popup = new maplibregl.Popup({
@@ -135,14 +134,18 @@
             value,
             radius,
             color: stop.dominantRouteColor,
-            html: renderPopup(stop, selectedMetric)
+            html: renderPopup(stop, selectedMetric, response?.filters.days ?? 1)
           }
         };
       })
     } satisfies GeoJSON.FeatureCollection<GeoJSON.Point>;
   }
 
-  function renderPopup(stop: FerryStopRidership, selectedMetric: DisplayMetric): string {
+  function renderPopup(
+    stop: FerryStopRidership,
+    selectedMetric: DisplayMetric,
+    days: number
+  ): string {
     const metricValue =
       selectedMetric === 'total'
         ? `${formatInteger(stop.totalBoardings)} boardings`
@@ -150,10 +153,11 @@
     const routeRows = stop.routes
       .slice(0, 4)
       .map(
-        (route) =>
-          `<li><span style="background:${route.color}"></span>${escapeHtml(route.routeName)}: ${formatInteger(
-            route.boardings
-          )}</li>`
+        (route) => {
+          const value = selectedMetric === 'total' ? route.boardings : route.boardings / days;
+          const formatted = selectedMetric === 'total' ? formatInteger(value) : formatNumber(value);
+          return `<li><span style="background:${route.color}"></span>${escapeHtml(route.routeName)}: ${formatted}</li>`;
+        }
       )
       .join('');
 

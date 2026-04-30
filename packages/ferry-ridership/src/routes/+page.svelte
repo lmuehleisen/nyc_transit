@@ -114,6 +114,14 @@
   function formatDecimal(value: number | undefined): string {
     return (value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
   }
+
+  function formatRouteMetric(boardings: number, selectedMetric: DisplayMetric, days: number): string {
+    if (selectedMetric === 'averageDaily') {
+      return formatDecimal(boardings / days);
+    }
+
+    return formatInteger(boardings);
+  }
 </script>
 
 <svelte:head>
@@ -233,7 +241,7 @@
           <div class="route-row">
             <span class="swatch" style={`background:${route.color}`}></span>
             <span>{route.routeName}</span>
-            <strong>{formatInteger(route.boardings)}</strong>
+            <strong>{formatRouteMetric(route.boardings, metric, data.filters.days)}</strong>
           </div>
         {/each}
       {:else}

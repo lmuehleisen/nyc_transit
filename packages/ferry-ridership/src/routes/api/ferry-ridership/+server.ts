@@ -25,10 +25,24 @@ type GtfsStop = {
   stop_lon: string;
 };
 
+type StopIdentity = {
+  key: string;
+  stop: string;
+  coordinates: LngLat | null;
+};
+
+type MutableStopRidership = Omit<FerryStopRidership, 'routes'> & {
+  routeBoardings: Map<string, number>;
+};
+
 const DEFAULT_YEAR = FERRY_RIDERSHIP_DATASET.latestCompleteYear;
 const DEFAULT_START = `${DEFAULT_YEAR}-01-01`;
 const DEFAULT_END = `${DEFAULT_YEAR}-12-31`;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const fallbackStopNames = new Map(
+  FALLBACK_FERRY_STOP_LOCATIONS.map((stop) => [normalizeFerryStopName(stop.name), stop.name])
+);
 
 let cachedStopLocations: Promise<Map<string, LngLat>> | null = null;
 
@@ -41,7 +55,7 @@ export const GET: RequestHandler = async ({ fetch, url, setHeaders }) => {
   ]);
 
   const days = countInclusiveDays(filters.start, filters.end);
-  const stopsByName = new Map<string, FerryStopRidership>();
+  const stopsByKey = new Map<string, MutableStopRidership>();
   const routesByCode = new Map<string, { boardings: number }>();
 
   for (const row of routeRows) {
@@ -53,46 +67,50 @@ export const GET: RequestHandler = async ({ fetch, url, setHeaders }) => {
       continue;
     }
 
+    const identity = resolveStopIdentity(stopLocations, stop);
     const stopRecord =
-      stopsByName.get(stop) ??
+      stopsByKey.get(identity.key) ??
       ({
-        stop,
-        coordinates: resolveStopLocation(stopLocations, stop),
+        stop: identity.stop,
+        coordinates: identity.coordinates,
         totalBoardings: 0,
         averageDailyBoardings: 0,
         dominantRoute: null,
         dominantRouteName: null,
         dominantRouteColor: '#2b6f7f',
-        routes: []
-      } satisfies FerryStopRidership);
+        routeBoardings: new Map()
+      } satisfies MutableStopRidership);
 
     stopRecord.totalBoardings += boardings;
-    stopRecord.routes.push({
-      route,
-      routeName: getFerryRouteName(route),
-      color: getFerryRouteColor(route),
-      boardings,
-      share: 0
-    });
-    stopsByName.set(stop, stopRecord);
+    stopRecord.routeBoardings.set(route, (stopRecord.routeBoardings.get(route) ?? 0) + boardings);
+    stopsByKey.set(identity.key, stopRecord);
 
     const routeRecord = routesByCode.get(route) ?? { boardings: 0 };
     routeRecord.boardings += boardings;
     routesByCode.set(route, routeRecord);
   }
 
-  const stops = [...stopsByName.values()]
+  const stops = [...stopsByKey.values()]
     .map((stop) => {
-      stop.routes.sort((a, b) => b.boardings - a.boardings);
-      stop.averageDailyBoardings = stop.totalBoardings / days;
-      stop.dominantRoute = stop.routes[0]?.route ?? null;
-      stop.dominantRouteName = stop.routes[0]?.routeName ?? null;
-      stop.dominantRouteColor = stop.routes[0]?.color ?? '#2b6f7f';
-      stop.routes = stop.routes.map((route) => ({
-        ...route,
-        share: stop.totalBoardings > 0 ? route.boardings / stop.totalBoardings : 0
-      }));
-      return stop;
+      const routes = [...stop.routeBoardings.entries()]
+        .map(([route, boardings]) => ({
+          route,
+          routeName: getFerryRouteName(route),
+          color: getFerryRouteColor(route),
+          boardings,
+          share: stop.totalBoardings > 0 ? boardings / stop.totalBoardings : 0
+        }))
+        .sort((a, b) => b.boardings - a.boardings);
+      const { routeBoardings, ...stopBase } = stop;
+
+      return {
+        ...stopBase,
+        averageDailyBoardings: stop.totalBoardings / days,
+        dominantRoute: routes[0]?.route ?? null,
+        dominantRouteName: routes[0]?.routeName ?? null,
+        dominantRouteColor: routes[0]?.color ?? '#2b6f7f',
+        routes
+      } satisfies FerryStopRidership;
     })
     .sort((a, b) => b.totalBoardings - a.totalBoardings);
 
@@ -128,7 +146,7 @@ export const GET: RequestHandler = async ({ fetch, url, setHeaders }) => {
   };
 
   setHeaders({
-    'cache-control': 'public, max-age=900, stale-while-revalidate=86400'
+    'cache-control': 'public, max-age=0, s-maxage=900, stale-while-revalidate=86400'
   });
 
   return json(response);
@@ -252,10 +270,17 @@ async function loadStopLocationsUncached(fetcher: typeof fetch): Promise<Map<str
   return locations;
 }
 
-function resolveStopLocation(locations: Map<string, LngLat>, stopName: string): LngLat | null {
+function resolveStopIdentity(locations: Map<string, LngLat>, stopName: string): StopIdentity {
   const normalized = normalizeFerryStopName(stopName);
   const aliased = FERRY_STOP_ALIASES[normalized];
-  return locations.get(normalized) ?? (aliased ? locations.get(aliased) : null) ?? null;
+  const canonicalName = aliased ?? normalized;
+  const coordinates = locations.get(canonicalName) ?? locations.get(normalized) ?? null;
+
+  return {
+    key: coordinates ? coordinates.map((value) => value.toFixed(5)).join(',') : canonicalName,
+    stop: fallbackStopNames.get(canonicalName) ?? fallbackStopNames.get(normalized) ?? stopName,
+    coordinates
+  };
 }
 
 function countInclusiveDays(start: string, end: string): number {

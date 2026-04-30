@@ -13,8 +13,7 @@ export const NYC_MAP_VIEW = {
   center: [-73.9508, 40.7109] as LngLat,
   zoom: 10.15,
   minZoom: 9,
-  maxZoom: 15.5,
-  maxBounds: [-74.35, 40.45, -73.66, 40.95] as LngLatBounds
+  maxZoom: 15.5
 };
 
 export const NYC_VECTOR_BASEMAP = {
